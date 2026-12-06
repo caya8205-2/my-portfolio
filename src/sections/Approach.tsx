@@ -1,64 +1,52 @@
 import { useReveal } from "../hooks/useReveal";
 import "./Approach.css";
 
-const pillars = [
+const habits = [
   {
-    title: "Intentional scope",
+    num: "01",
+    title: "Clear milestones",
     description:
-      "I prefer to shape the work into clear milestones so the UI, API, and polish can grow together without losing direction.",
+      "I break each build into working slices so the interface, API, and database changes ship together instead of waiting for a late integration pass.",
   },
   {
-    title: "Clean handoff",
+    num: "02",
+    title: "Readable handoff",
     description:
-      "I keep structure readable, naming consistent, and interactions predictable so the next iteration is easy to continue.",
+      "I keep file structure explicit, names plain, and state transitions predictable so anyone picking up the repository can change things without guessing.",
   },
   {
-    title: "High-signal UI",
+    num: "03",
+    title: "Quiet interfaces",
     description:
-      "I focus on hierarchy, spacing, and motion that support the content instead of competing with it.",
+      "I lean on typography, clear contrast, and restrained motion so the content and controls carry the screen without decorative noise.",
   },
 ];
 
 export default function Approach() {
-  const ref = useReveal();
+  const revealRef = useReveal<HTMLDivElement>();
 
   return (
-    <section className="approach" id="approach">
+    <section className="approach section-pad-m" id="approach">
       <div className="container">
-        <div className="approach-inner">
-          <div className="approach-label">
-            <span>03</span>
-            <span>Approach</span>
+        <div ref={revealRef} data-reveal="" className="approach-layout">
+          <div className="approach-intro">
+            <h2 className="approach-heading">How I work</h2>
+            <p className="lead approach-copy">
+              I start with the smallest version that runs, test it against real usage, and tighten the rough edges before adding features.
+            </p>
           </div>
 
-          <div className="approach-body">
-            <h2 className="approach-heading">
-              I like to keep the work <em>focused</em>,
-              <br />
-              <em>fast</em>, and maintainable.
-            </h2>
-
-            <div className="approach-copy">
-              <p>
-                Every build should feel considered from the first screen to the
-                final handoff.
-              </p>
-              <p>
-                I usually start with the smallest useful version, then iterate
-                on structure, performance, and polish without losing the
-                original intent.
-              </p>
-            </div>
-
-            <div ref={ref} className="approach-grid stagger-children reveal">
-              {pillars.map((pillar) => (
-                <article key={pillar.title} className="approach-card">
-                  <h3 className="approach-card-title">{pillar.title}</h3>
-                  <p className="approach-card-desc">{pillar.description}</p>
-                </article>
-              ))}
-            </div>
-          </div>
+          <ol className="ruled approach-list">
+            {habits.map((item) => (
+              <li key={item.num} className="approach-row">
+                <span className="approach-num num">{item.num}</span>
+                <div className="approach-row-body">
+                  <h3 className="approach-row-title">{item.title}</h3>
+                  <p className="approach-row-desc">{item.description}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       </div>
     </section>

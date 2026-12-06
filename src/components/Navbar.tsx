@@ -1,55 +1,118 @@
 import { useEffect, useState } from "react";
 import "./Navbar.css";
 
-const links = ["about", "skills", "approach", "projects", "contact"];
+const links = ["projects", "skills", "about", "approach", "contact"];
+
+const labels: Record<string, string> = {
+  projects: "Projects",
+  skills: "Skills",
+  about: "About",
+  approach: "Approach",
+  contact: "Contact",
+};
+
+function getInitialTheme(): "light" | "dark" {
+  try {
+    const saved = localStorage.getItem("theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {}
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+    return "dark";
+  }
+  return "light";
+}
 
 export default function Navbar() {
   const isCaseStudy = window.location.pathname.startsWith("/projects/");
-  const sectionHref = (section: string) => isCaseStudy ? `/#${section}` : `#${section}`;
-  const [scrolled, setScrolled] = useState(false);
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem("theme") || "dark";
-  });
+  const sectionHref = (section: string) => (isCaseStudy ? `/#${section}` : `#${section}`);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
-    window.addEventListener("scroll", onScroll);
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  useEffect(() => {
-    if (theme === "light") {
-      document.documentElement.classList.add("light-mode");
-    } else {
-      document.documentElement.classList.remove("light-mode");
-    }
-    localStorage.setItem("theme", theme);
+    document.documentElement.dataset.mode = theme;
+    document.documentElement.classList.remove("light-mode");
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {}
   }, [theme]);
 
-  const toggleTheme = () => setTheme(prev => prev === "light" ? "dark" : "light");
+  const toggleTheme = () => {
+    document.documentElement.classList.add("theme-switching");
+    setTheme((prev) => (prev === "light" ? "dark" : "light"));
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove("theme-switching");
+      });
+    });
+  };
 
   return (
-    <nav className={`navbar ${scrolled ? "scrolled" : ""}`}>
-      <a href={isCaseStudy ? "/" : "#hero"} className="nav-logo">HR<span>.</span></a>
-      <ul className="nav-links">
-        {links.map((l) => (
-          <li key={l}>
-            <a href={sectionHref(l)}>{l}</a>
-          </li>
-        ))}
-      </ul>
-      <div className="nav-actions">
-        <button className="theme-toggle" onClick={toggleTheme} aria-label="Toggle theme" data-cursor>
-          {theme === "light" ? (
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          ) : (
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-          )}
-        </button>
-        <a href={sectionHref("contact")} className="nav-cta" data-cursor>
-          contact me
-        </a>
+    <header className="nav-shell">
+      <div className="container">
+        <nav className="navbar" aria-label="Primary navigation">
+          <a
+            href={isCaseStudy ? "/" : "#hero"}
+            className="nav-logo"
+            aria-label="Heryana Romansyah P. home"
+            onClick={() => setMenuOpen(false)}
+          >
+            HR.
+          </a>
+
+          <ul id="primary-nav-list" className={`nav-links ${menuOpen ? "is-open" : ""}`}>
+            {links.map((l) => (
+              <li key={l}>
+                <a href={sectionHref(l)} onClick={() => setMenuOpen(false)}>
+                  {labels[l] ?? l}
+                </a>
+              </li>
+            ))}
+          </ul>
+
+          <div className="nav-actions">
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+              aria-pressed={theme === "dark"}
+            >
+              {theme === "light" ? (
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              ) : (
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="5" />
+                  <line x1="12" y1="1" x2="12" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="23" />
+                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                  <line x1="1" y1="12" x2="3" y2="12" />
+                  <line x1="21" y1="12" x2="23" y2="12" />
+                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                </svg>
+              )}
+            </button>
+
+            <a href={sectionHref("contact")} className="btn btn--quiet nav-cta">
+              Contact
+            </a>
+
+            <button
+              type="button"
+              className="nav-menu-toggle"
+              aria-expanded={menuOpen}
+              aria-controls="primary-nav-list"
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              {menuOpen ? "Close" : "Menu"}
+            </button>
+          </div>
+        </nav>
       </div>
-    </nav>
+    </header>
   );
 }

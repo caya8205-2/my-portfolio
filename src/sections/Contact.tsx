@@ -9,37 +9,30 @@ const links = [
 ];
 
 export default function Contact() {
-  const ref = useReveal();
+  const revealRef = useReveal<HTMLDivElement>();
 
   return (
-    <section className="contact" id="contact">
+    <section className="contact section-pad-l" id="contact">
       <div className="container">
-        <div ref={ref} className="contact-inner reveal">
-          <div className="contact-label">
-            <span>06</span>
-            <span>Contact</span>
+        <div ref={revealRef} data-reveal="" className="contact-layout">
+          <div className="contact-intro">
+            <h2 className="contact-heading">Get in touch</h2>
+            <p className="lead contact-sub">
+              Available for remote engineering roles, freelance builds, or technical conversations. Email or WhatsApp gets the fastest reply.
+            </p>
+            <div className="contact-meta">
+              <span className="tag tag--in" role="status">Open to remote</span>
+              <span className="contact-city">Yogyakarta, ID</span>
+            </div>
           </div>
 
-          <div className="contact-body">
-            <h2 className="contact-heading">
-              Let's build<br />
-              <em>something together.</em>
-            </h2>
-
-            <p className="contact-sub">
-              Have a project in mind, or just want to talk?<br />
-              My inbox is always open.
-            </p>
-
-            <div className="contact-links">
-              {links.map((l) => (
-                <a key={l.label} href={l.href} className="contact-link" target="_blank" rel="noreferrer" data-cursor>
-                  <span className="link-label">{l.label}</span>
-                  <span className="link-handle">{l.handle}</span>
-                  <span className="link-arrow">↗</span>
-                </a>
-              ))}
-            </div>
+          <div className="ruled contact-links">
+            {links.map((l) => (
+              <a key={l.label} href={l.href} className="contact-link" target="_blank" rel="noreferrer">
+                <span className="link-label">{l.label}</span>
+                <span className="link-handle">{l.handle}</span>
+              </a>
+            ))}
           </div>
         </div>
       </div>

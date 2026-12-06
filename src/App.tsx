@@ -12,8 +12,8 @@ import Footer from "./components/Footer";
 import BackToTop from "./components/BackToTop";
 import Cursor from "./components/Cursor";
 import Preloader from "./components/Preloader";
-import { Analytics } from "@vercel/analytics/react"
-import { SpeedInsights } from "@vercel/speed-insights/react"
+import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 export default function App() {
   const getCaseStudySlug = () => window.location.pathname.match(/^\/projects\/([^/]+)\/?$/)?.[1];
@@ -46,10 +46,12 @@ export default function App() {
   if (caseStudySlug) {
     return (
       <>
+        <a className="skip" href="#main">Skip to content</a>
         {showPreloader && <Preloader />}
         <Cursor />
         <Navbar />
         <ProjectCaseStudy slug={caseStudySlug} onBack={returnToProjects} />
+        <Footer />
         <BackToTop />
       </>
     );
@@ -57,17 +59,18 @@ export default function App() {
 
   return (
     <>
+      <a className="skip" href="#main">Skip to content</a>
       {showPreloader && <Preloader />}
       <Analytics />
       <SpeedInsights />
       <Cursor />
       <Navbar />
-      <main>
-        <Hero />
-        <About />
-        <Skills />
-        <Approach />
+      <main id="main">
+        <Hero onCaseStudy={openCaseStudy} />
         <Projects onCaseStudy={openCaseStudy} />
+        <Skills />
+        <About />
+        <Approach />
         <GitActivity />
         <Contact />
       </main>

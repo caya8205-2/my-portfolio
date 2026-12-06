@@ -1,49 +1,39 @@
 import { useReveal } from "../hooks/useReveal";
 import "./About.css";
 
+const facts = [
+  { num: "12", label: "Projects on this page" },
+  { num: "6", label: "Full case studies" },
+  { num: "2024 to 2026", label: "Documented work" },
+];
+
 export default function About() {
-  const ref = useReveal();
+  const revealRef = useReveal<HTMLDivElement>();
 
   return (
-    <section className="about" id="about">
+    <section className="about section-pad-l" id="about">
       <div className="container">
-        <div ref={ref} className="about-inner reveal-scale">
-          <div className="about-label">
-            <span>01</span>
-            <span>About</span>
-          </div>
-
-          <div className="about-body">
-            <h2 className="about-heading">
-              I build things<br />
-              <em>for the web</em><br />
-              and beyond.
-            </h2>
+        <div ref={revealRef} data-reveal="" className="about-layout">
+          <div className="about-copy">
+            <h2 className="about-heading">Ryan, based in Yogyakarta.</h2>
 
             <div className="about-text">
               <p>
-                Hi, I'm Ryan, a developer based in Yogyakarta with a passion
-                for building clean, functional, and well-crafted software.
+                I work as a Software Engineer in R&amp;D at Banyumedia Digital. Most of my time goes into TypeScript backends, React and Svelte interfaces, Laravel business software, and Rust utilities.
               </p>
               <p>
-                When not writing code, you'll find me tinkering with AI tools,
-                playing games, or obsessing over the details that most people
-                won't notice, but will definitely feel.
+                Outside of work, I run local AI models, play games, and spend extra time fixing the small interface bugs that usually get ignored.
               </p>
             </div>
+          </div>
 
-            <div className="about-stats">
-              {[
-                { num: "3+", label: "Years building" },
-                { num: "10+", label: "Projects" },
-                { num: "∞", label: "Cups of coffee" },
-              ].map((s) => (
-                <div key={s.label} className="stat">
-                  <span className="stat-num">{s.num}</span>
-                  <span className="stat-label">{s.label}</span>
-                </div>
-              ))}
-            </div>
+          <div className="plate about-stats" aria-label="Portfolio summary">
+            {facts.map((s) => (
+              <div key={s.label} className="stat-item">
+                <span className="stat-num num">{s.num}</span>
+                <span className="stat-label">{s.label}</span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

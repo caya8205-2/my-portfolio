@@ -1,178 +1,273 @@
+import { useEffect, useState } from "react";
 import { useReveal } from "../hooks/useReveal";
 import "./Skills.css";
 
-type SkillBadge = {
+type SkillItem = {
   name: string;
-  badgeUrl: string;
+  slug?: string;
+  colorLight?: string;
+  colorDark?: string;
+  src?: string;
+  localSrc?: string;
+  localDarkSrc?: string;
+  monogram: string;
 };
 
-const skillSections: Record<string, { isCarousel: boolean; items: SkillBadge[] }> = {
-  "Fullstack": {
-    isCarousel: true,
+const skillSections: { category: string; items: SkillItem[] }[] = [
+  {
+    category: "Fullstack",
     items: [
-      { name: "TypeScript", badgeUrl: "https://img.shields.io/badge/TypeScript-141414?style=for-the-badge&logo=typescript&logoColor=3178C6" },
-      { name: "Bun", badgeUrl: "https://img.shields.io/badge/Bun-141414?style=for-the-badge&logo=bun&logoColor=FBF0DF" },
-      { name: "Laravel", badgeUrl: "https://img.shields.io/badge/Laravel-141414?style=for-the-badge&logo=laravel&logoColor=FF2D20" },
-      { name: "Svelte", badgeUrl: "https://img.shields.io/badge/Svelte-141414?style=for-the-badge&logo=svelte&logoColor=FF3E00" },
-      { name: "PNPM", badgeUrl: "https://img.shields.io/badge/pnpm-141414?style=for-the-badge&logo=pnpm&logoColor=F69220" },
-      { name: "Turborepo", badgeUrl: "https://img.shields.io/badge/Turborepo-141414?style=for-the-badge&logo=turborepo&logoColor=EF4444" },
+      { name: "TypeScript", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/typescript/typescript-original.svg", monogram: "TS" },
+      { name: "Bun", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/bun/bun-original.svg", monogram: "BN" },
+      { name: "Laravel", slug: "laravel", colorLight: "FF2D20", colorDark: "FF453A", monogram: "LV" },
+      { name: "Svelte", slug: "svelte", colorLight: "FF3E00", colorDark: "FF5C29", monogram: "SV" },
+      { name: "pnpm", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/pnpm/pnpm-original.svg", monogram: "PN" },
+      { name: "Turborepo", slug: "turborepo", colorLight: "DC2626", colorDark: "F87171", monogram: "TR" },
     ],
   },
-  "Frontend": {
-    isCarousel: true,
+  {
+    category: "Frontend",
     items: [
-      { name: "React", badgeUrl: "https://img.shields.io/badge/React-141414?style=for-the-badge&logo=react&logoColor=61DAFB" },
-      { name: "Vite", badgeUrl: "https://img.shields.io/badge/Vite-141414?style=for-the-badge&logo=vite&logoColor=646CFF" },
-      { name: "Tailwind CSS", badgeUrl: "https://img.shields.io/badge/Tailwind_CSS-141414?style=for-the-badge&logo=tailwindcss&logoColor=06B6D4" },
-      { name: "Shadcn UI", badgeUrl: "https://img.shields.io/badge/shadcn%2Fui-141414?style=for-the-badge&logo=shadcnui&logoColor=FFFFFF" },
-      { name: "Shield IO", badgeUrl: "https://img.shields.io/badge/Shields.io-141414?style=for-the-badge&logo=shieldsdotio&logoColor=4c1" },
+      { name: "React", slug: "react", colorLight: "0284C7", colorDark: "61DAFB", monogram: "RE" },
+      { name: "Vite", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/vitejs/vitejs-original.svg", monogram: "VT" },
+      { name: "Tailwind CSS", slug: "tailwindcss", colorLight: "0284C7", colorDark: "38BDF8", monogram: "TW" },
+      { name: "HugeIcons", localSrc: "/logos/hugeicons.png", monogram: "HI" },
     ],
   },
-  "Backend": {
-    isCarousel: true,
+  {
+    category: "Backend",
     items: [
-      { name: "Node.js", badgeUrl: "https://img.shields.io/badge/Node.js-141414?style=for-the-badge&logo=nodedotjs&logoColor=5FA04E" },
-      { name: "Rust", badgeUrl: "https://img.shields.io/badge/Rust-141414?style=for-the-badge&logo=rust&logoColor=DEA584" },
-      { name: "PHP", badgeUrl: "https://img.shields.io/badge/PHP-141414?style=for-the-badge&logo=php&logoColor=777BB4" },
+      { name: "Node.js", slug: "nodedotjs", colorLight: "3E7E2E", colorDark: "6CC05A", monogram: "ND" },
+      { name: "Rust", slug: "rust", colorLight: "161616", colorDark: "DEA584", monogram: "RS" },
+      { name: "PHP", slug: "php", colorLight: "4F5696", colorDark: "8C94D4", monogram: "PH" },
     ],
   },
-  "Systems": {
-    isCarousel: true,
+  {
+    category: "Systems",
     items: [
-      { name: "Fastify", badgeUrl: "https://img.shields.io/badge/Fastify-141414?style=for-the-badge&logo=fastify&logoColor=FFFFFF" },
-      { name: "Express", badgeUrl: "https://img.shields.io/badge/Express-141414?style=for-the-badge&logo=express&logoColor=FFFFFF" },
-      { name: "Docker", badgeUrl: "https://img.shields.io/badge/Docker-141414?style=for-the-badge&logo=docker&logoColor=2496ED" },
-      { name: "PostgreSQL", badgeUrl: "https://img.shields.io/badge/PostgreSQL-141414?style=for-the-badge&logo=postgresql&logoColor=4169E1" },
-      { name: "SQLite", badgeUrl: "https://img.shields.io/badge/SQLite-141414?style=for-the-badge&logo=sqlite&logoColor=003B57" },
-      { name: "MySQL", badgeUrl: "https://img.shields.io/badge/MySQL-141414?style=for-the-badge&logo=mysql&logoColor=4479A1" },
-      { name: "REST API", badgeUrl: "https://img.shields.io/badge/REST_API-141414?style=for-the-badge" },
-      { name: "Redis", badgeUrl: "https://img.shields.io/badge/Redis-141414?style=for-the-badge&logo=redis&logoColor=FF4438" },
-      { name: "Nginx", badgeUrl: "https://img.shields.io/badge/Nginx-141414?style=for-the-badge&logo=nginx&logoColor=009639" },
-      { name: "Apache", badgeUrl: "https://img.shields.io/badge/Apache-141414?style=for-the-badge&logo=apache&logoColor=D22128" },
+      { name: "Fastify", slug: "fastify", colorLight: "161616", colorDark: "F4F4F5", monogram: "FY" },
+      { name: "Express", slug: "express", colorLight: "161616", colorDark: "F4F4F5", monogram: "EX" },
+      { name: "Docker", slug: "docker", colorLight: "1D63ED", colorDark: "38BDF8", monogram: "DK" },
+      { name: "PostgreSQL", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/postgresql/postgresql-original.svg", monogram: "PG" },
+      { name: "SQLite", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sqlite/sqlite-original.svg", monogram: "SQ" },
+      { name: "MySQL", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/mysql/mysql-original.svg", monogram: "MY" },
+      { name: "REST API", localSrc: "/logos/rest-api.svg", monogram: "{}" },
+      { name: "Redis", slug: "redis", colorLight: "DC2626", colorDark: "F87171", monogram: "RD" },
     ],
   },
-  "Desktop & Mobile": {
-    isCarousel: true,
+  {
+    category: "Desktop & Mobile",
     items: [
-      { name: "Tauri", badgeUrl: "https://img.shields.io/badge/Tauri-141414?style=for-the-badge&logo=tauri&logoColor=24C8D8" },
-      { name: "Electron", badgeUrl: "https://img.shields.io/badge/Electron-141414?style=for-the-badge&logo=electron&logoColor=47848F" },
-      { name: "Flutter", badgeUrl: "https://img.shields.io/badge/Flutter-141414?style=for-the-badge&logo=flutter&logoColor=02569B" },
-      { name: "Dart", badgeUrl: "https://img.shields.io/badge/Dart-141414?style=for-the-badge&logo=dart&logoColor=0175C2" },
-      { name: "Capacitor", badgeUrl: "https://img.shields.io/badge/Capacitor-141414?style=for-the-badge&logo=capacitor&logoColor=119EFF" },
+      { name: "Tauri", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/tauri/tauri-original.svg", monogram: "TA" },
+      { name: "Electron", slug: "electron", colorLight: "2B6CB0", colorDark: "7DD3FC", monogram: "EL" },
+      { name: "Flutter", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/flutter/flutter-original.svg", monogram: "FL" },
+      { name: "Dart", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/dart/dart-original.svg", monogram: "DT" },
+      { name: "Capacitor", slug: "capacitor", colorLight: "0284C7", colorDark: "38BDF8", monogram: "CP" },
     ],
   },
-  "AI": {
-    isCarousel: true,
+  {
+    category: "AI",
     items: [
-      { name: "Hermes", badgeUrl: "https://img.shields.io/badge/Hermes-141414?style=for-the-badge" },
-      { name: "OpenClaw", badgeUrl: "https://img.shields.io/badge/OpenClaw-141414?style=for-the-badge" },
-      { name: "Ollama", badgeUrl: "https://img.shields.io/badge/Ollama-141414?style=for-the-badge&logo=ollama&logoColor=FFFFFF" },
-      { name: "Google Colab", badgeUrl: "https://img.shields.io/badge/Google_Colab-141414?style=for-the-badge&logo=googlecolab&logoColor=F9AB00" },
-      { name: "Python", badgeUrl: "https://img.shields.io/badge/Python-141414?style=for-the-badge&logo=python&logoColor=3776AB" },
-      { name: "Jupyter Notebook", badgeUrl: "https://img.shields.io/badge/Jupyter-141414?style=for-the-badge&logo=jupyter&logoColor=F37626" },
-      { name: "Unsloth", badgeUrl: "https://img.shields.io/badge/Unsloth-141414?style=for-the-badge" },
-      { name: "Huggingface", badgeUrl: "https://img.shields.io/badge/Hugging_Face-141414?style=for-the-badge&logo=huggingface&logoColor=FFD21E" },
-      { name: "SD WebUI", badgeUrl: "https://img.shields.io/badge/SD_WebUI-141414?style=for-the-badge" },
-      { name: "A1111", badgeUrl: "https://img.shields.io/badge/A1111-141414?style=for-the-badge" },
-      { name: "ComfyUI", badgeUrl: "https://img.shields.io/badge/ComfyUI-141414?style=for-the-badge" },
+      { name: "Hermes", localSrc: "/logos/hermes.png", localDarkSrc: "/logos/hermes-dark.png", monogram: "HM" },
+      { name: "OpenClaw", localSrc: "/logos/openclaw.svg", monogram: "OC" },
+      { name: "Google Colab", localSrc: "/logos/colab.svg", monogram: "GC" },
+      { name: "Python", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/python/python-original.svg", monogram: "PY" },
+      { name: "Jupyter Notebook", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/jupyter/jupyter-original.svg", monogram: "JP" },
+      { name: "Unsloth", localSrc: "/logos/unsloth.png", monogram: "US" },
+      { name: "Heretic", localSrc: "/logos/heretic.png?v=2", monogram: "HT" },
+      { name: "Hugging Face", localSrc: "/logos/huggingface.svg", monogram: "HF" },
+      { name: "Llama.cpp", localSrc: "/logos/llamacpp.png", monogram: "LC" },
+      { name: "A1111", localSrc: "/logos/a1111.svg", monogram: "A1" },
+      { name: "ComfyUI", localSrc: "/logos/comfyui.svg", monogram: "CF" },
     ],
   },
-  "Tooling": {
-    isCarousel: true,
+  {
+    category: "Tooling",
     items: [
-      { name: "Git", badgeUrl: "https://img.shields.io/badge/Git-141414?style=for-the-badge&logo=git&logoColor=F05032" },
-      { name: "Linux", badgeUrl: "https://img.shields.io/badge/Linux-141414?style=for-the-badge&logo=linux&logoColor=FCC624" },
-      { name: "Figma", badgeUrl: "https://img.shields.io/badge/Figma-141414?style=for-the-badge&logo=figma&logoColor=F24E1E" },
-      { name: "VS Code", badgeUrl: "https://img.shields.io/badge/VS_Code-141414?style=for-the-badge&logo=visualstudiocode&logoColor=007ACC" },
-      { name: "WSL", badgeUrl: "https://img.shields.io/badge/WSL_2-141414?style=for-the-badge&logo=windows&logoColor=0078D6" },
-      { name: "Laragon", badgeUrl: "https://img.shields.io/badge/Laragon-141414?style=for-the-badge" },
-      { name: "XAMPP", badgeUrl: "https://img.shields.io/badge/XAMPP-141414?style=for-the-badge&logo=xampp&logoColor=FB7A24" },
-      { name: "Obsidian", badgeUrl: "https://img.shields.io/badge/Obsidian-141414?style=for-the-badge&logo=obsidian&logoColor=7C3AED" },
+      { name: "Git", slug: "git", colorLight: "D93F21", colorDark: "F97316", monogram: "GT" },
+      { name: "Linux", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/linux/linux-original.svg", monogram: "LX" },
+      { name: "VS Code", localSrc: "/logos/vscode.svg", monogram: "VS" },
+      { name: "WSL 2", localSrc: "/logos/wsl.svg", monogram: "WS" },
+      { name: "Nginx", slug: "nginx", colorLight: "008030", colorDark: "4ADE80", monogram: "NX" },
+      { name: "Apache", src: "https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/apache/apache-original.svg", monogram: "AP" },
+      { name: "Laragon", localSrc: "/logos/laragon.svg", monogram: "LG" },
+      { name: "XAMPP", slug: "xampp", colorLight: "FB7A24", colorDark: "FB923C", monogram: "XM" },
     ],
   },
-};
+];
 
-function getMarqueeList(items: SkillBadge[]): SkillBadge[] {
-  const repeats = items.length <= 3 ? 8 : items.length <= 8 ? 4 : 2;
-  const list: SkillBadge[] = [];
-  for (let i = 0; i < repeats; i++) {
-    list.push(...items);
+const totalToolCount = skillSections.reduce((sum, sec) => sum + sec.items.length, 0);
+
+function detectThemeMode(): "light" | "dark" {
+  if (typeof document === "undefined") return "light";
+  const attr = document.documentElement.dataset.mode;
+  if (attr === "light" || attr === "dark") return attr;
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+    return "dark";
   }
-  return list;
+  return "light";
+}
+
+function SkillLogo({
+  item,
+  mode,
+  failed,
+  onFail,
+}: {
+  item: SkillItem;
+  mode: "light" | "dark";
+  failed: boolean;
+  onFail: (name: string) => void;
+}) {
+  if (!failed) {
+    const local =
+      mode === "dark" && item.localDarkSrc ? item.localDarkSrc : item.localSrc;
+    const directSrc = local ?? item.src;
+    if (directSrc) {
+      return (
+        <img
+          src={directSrc}
+          alt=""
+          width={18}
+          height={18}
+          className="skill-icon"
+          onError={() => onFail(item.name)}
+        />
+      );
+    }
+    if (item.slug) {
+      const color = mode === "dark" ? item.colorDark : item.colorLight;
+      const src = color
+        ? `https://cdn.simpleicons.org/${item.slug}/${color}`
+        : `https://cdn.simpleicons.org/${item.slug}`;
+      return (
+        <img
+          src={src}
+          alt=""
+          width={18}
+          height={18}
+          className="skill-icon"
+          onError={() => onFail(item.name)}
+        />
+      );
+    }
+  }
+
+  return (
+    <span className="skill-monogram" aria-hidden="true">
+      {item.monogram}
+    </span>
+  );
 }
 
 export default function Skills() {
-  const ref = useReveal();
+  const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<"light" | "dark">(detectThemeMode);
+  const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
+  const revealRef = useReveal<HTMLDivElement>();
+  const normalized = query.trim().toLowerCase();
+
+  useEffect(() => {
+    const update = () => setMode(detectThemeMode());
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-mode"],
+    });
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    media?.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      media?.removeEventListener("change", update);
+    };
+  }, []);
+
+  const markFailed = (name: string) => {
+    setFailedIcons((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
+  };
+
+  const filteredSections = skillSections
+    .map((sec) => ({
+      category: sec.category,
+      items: normalized
+        ? sec.items.filter(
+            (item) =>
+              item.name.toLowerCase().includes(normalized) ||
+              sec.category.toLowerCase().includes(normalized)
+          )
+        : sec.items,
+    }))
+    .filter((sec) => sec.items.length > 0);
+
+  const visibleToolCount = filteredSections.reduce((sum, sec) => sum + sec.items.length, 0);
 
   return (
-    <section className="skills" id="skills">
+    <section className="skills section-pad-s" id="skills">
       <div className="container">
-        <div className="skills-inner">
-          <div className="skills-label">
-            <span>02</span>
-            <span>Skills</span>
+        <div ref={revealRef} data-reveal="" className="skills-layout">
+          <div className="skills-intro">
+            <div className="section-head">
+              <h2>Tools and technologies</h2>
+              <p className="lead">
+                Languages, frameworks, databases, and local AI tools I use day to day.
+              </p>
+            </div>
+
+            <div className="skills-search">
+              <label htmlFor="skills-filter-input" className="skills-search-label">
+                Filter stack
+              </label>
+              <input
+                id="skills-filter-input"
+                name="skills-filter"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Type Rust, Laravel, Tauri…"
+                className="skills-search-input"
+              />
+              <p className="skills-count num" aria-live="polite">
+                Showing {visibleToolCount} of {totalToolCount} tools
+              </p>
+            </div>
           </div>
 
-          <div className="skills-body">
-            <h2 className="skills-heading">
-              Tools &amp; technologies<br />I work with.
-            </h2>
-
-            <div className="skills-sections-list reveal" ref={ref}>
-              {Object.entries(skillSections).map(([category, section], secIdx) => (
-                <div key={category} className="skill-section">
-                  <h3 className="skill-section-title">{category}</h3>
-
-                  {section.isCarousel ? (
-                    <div className="skill-marquee-track-wrapper">
-                      <div className="skill-marquee-track">
-                        {(() => {
-                          const marqueeList = getMarqueeList(section.items);
-                          const halfCount = marqueeList.length / 2;
-                          // Kecepatan linier konsisten: 2.6s per item
-                          const duration = `${(halfCount * 2.6).toFixed(1)}s`;
-
-                          return (
-                            <div
-                              className={`skill-marquee-content ${secIdx % 2 === 1 ? "skill-marquee-content-reverse" : ""}`}
-                              style={{ animationDuration: duration }}
-                            >
-                              {marqueeList.map((item, idx) => (
-                                <img
-                                  key={`${category}-${item.name}-${idx}`}
-                                  src={item.badgeUrl}
-                                  alt={item.name}
-                                  className="official-badge-img"
-                                  loading="lazy"
-                                  data-cursor
-                                />
-                              ))}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="skill-static-row">
-                      {section.items.map((item) => (
-                        <img
-                          key={`${category}-${item.name}`}
-                          src={item.badgeUrl}
-                          alt={item.name}
-                          className="official-badge-img"
-                          loading="lazy"
-                          data-cursor
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+          <div className="skills-catalogue">
+            {filteredSections.length > 0 ? (
+              <div className="ruled skills-rows">
+                {filteredSections.map((section) => (
+                  <div key={section.category} className="skill-row">
+                    <h3 className="skill-row-title">{section.category}</h3>
+                    <ul className="skill-items">
+                      {section.items.map((item) => {
+                        const isMatch = Boolean(normalized && item.name.toLowerCase().includes(normalized));
+                        return (
+                          <li key={item.name} className={`skill-item ${isMatch ? "skill-item--match" : ""}`}>
+                            <SkillLogo
+                              item={item}
+                              mode={mode}
+                              failed={Boolean(failedIcons[item.name])}
+                              onFail={markFailed}
+                            />
+                            <span>{item.name}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="well skills-empty">
+                <p>No tools match “{query.trim()}”.</p>
+                <button type="button" className="btn btn--quiet" onClick={() => setQuery("")}>
+                  Reset filter
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
     </section>
   );
 }
-

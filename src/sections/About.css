@@ -1,90 +1,77 @@
-.about-inner {
+/* Hallmark · shape: Portfolio Grid (/) · genre: editorial · theme: Ink · redesign: full · v2.0.0 */
+.about-layout {
   display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 60px;
-  padding-top: 40px;
-  border-top: 1px solid var(--border);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--gap-columns);
+  align-items: start;
 }
 
-.about-label {
+.about-copy {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 11px;
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  padding-top: 6px;
-}
-
-.about-body {
-  display: flex;
-  flex-direction: column;
-  gap: 40px;
+  gap: var(--space-lg);
+  min-width: 0;
 }
 
 .about-heading {
-  font-family: var(--font-serif);
-  font-size: clamp(36px, 5vw, 64px);
-  font-weight: 400;
-  line-height: 1.15;
-  color: var(--text);
-}
-
-.about-heading em {
-  color: var(--text-muted);
-  font-style: italic;
+  max-width: 18ch;
+  color: var(--color-ink);
 }
 
 .about-text {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  max-width: 560px;
+  gap: var(--space-md);
 }
 
 .about-text p {
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--text-dim);
-  font-weight: 300;
+  max-width: 60ch;
+  font-size: var(--text-md);
+  line-height: 1.6;
+  color: var(--color-ink-2);
 }
 
 .about-stats {
   display: flex;
-  gap: 48px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
+  flex-direction: column;
 }
 
-.stat {
+.stat-item {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-block: var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-plate-rule);
+}
+
+.stat-item:first-child {
+  padding-top: 0;
+}
+
+.stat-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .stat-num {
   font-family: var(--font-display);
-  font-size: 48px;
-  color: var(--text);
-  line-height: 1;
-  letter-spacing: 0.02em;
+  font-size: var(--text-2xl);
+  font-weight: var(--display-weight);
+  line-height: 1.05;
+  color: var(--color-plate-ink);
 }
 
 .stat-label {
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-plate-muted);
+  text-align: right;
 }
 
-@media (max-width: 768px) {
-  .about-inner {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-  .about-stats {
-    flex-wrap: wrap;
-    gap: 24px;
+@media (max-width: 60rem) {
+  .about-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
   }
 }
