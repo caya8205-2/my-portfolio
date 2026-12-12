@@ -56,7 +56,8 @@
   transition: color var(--dur-micro) var(--ease-out);
 }
 
-.nav-links a:hover {
+.nav-links a:hover,
+.nav-links a.is-active {
   color: var(--color-accent);
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./Navbar.css";
 
-const links = ["projects", "skills", "about", "approach", "contact"];
+const sectionLinks = ["projects", "skills", "about", "approach", "contact"];
 
 const labels: Record<string, string> = {
   projects: "Projects",
@@ -22,9 +22,16 @@ function getInitialTheme(): "light" | "dark" {
   return "light";
 }
 
-export default function Navbar() {
-  const isCaseStudy = window.location.pathname.startsWith("/projects/");
-  const sectionHref = (section: string) => (isCaseStudy ? `/#${section}` : `#${section}`);
+export default function Navbar({
+  currentPath = "/",
+  onNavigate,
+}: {
+  currentPath?: string;
+  onNavigate?: (path: string) => void;
+}) {
+  const isHome = currentPath === "/" || currentPath === "";
+  const isBlog = currentPath === "/blog" || currentPath.startsWith("/blog/");
+  const sectionHref = (section: string) => (isHome ? `#${section}` : `/#${section}`);
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(getInitialTheme);
 
@@ -46,27 +53,48 @@ export default function Navbar() {
     });
   };
 
+  const handleLinkClick = (event: React.MouseEvent<HTMLAnchorElement>, target: string) => {
+    setMenuOpen(false);
+    if (!onNavigate) return;
+    if (target.startsWith("#") && isHome) return;
+    event.preventDefault();
+    onNavigate(target);
+  };
+
   return (
     <header className="nav-shell">
       <div className="container">
         <nav className="navbar" aria-label="Primary navigation">
           <a
-            href={isCaseStudy ? "/" : "#hero"}
+            href={isHome ? "#hero" : "/"}
             className="nav-logo"
             aria-label="Heryana Romansyah P. home"
-            onClick={() => setMenuOpen(false)}
+            onClick={(event) => handleLinkClick(event, isHome ? "#hero" : "/")}
           >
             HR.
           </a>
 
           <ul id="primary-nav-list" className={`nav-links ${menuOpen ? "is-open" : ""}`}>
-            {links.map((l) => (
-              <li key={l}>
-                <a href={sectionHref(l)} onClick={() => setMenuOpen(false)}>
-                  {labels[l] ?? l}
-                </a>
-              </li>
-            ))}
+            {sectionLinks.map((l) => {
+              const target = sectionHref(l);
+              return (
+                <li key={l}>
+                  <a href={target} onClick={(event) => handleLinkClick(event, target)}>
+                    {labels[l] ?? l}
+                  </a>
+                </li>
+              );
+            })}
+            <li>
+              <a
+                href="/blog"
+                className={isBlog ? "is-active" : undefined}
+                aria-current={isBlog ? "page" : undefined}
+                onClick={(event) => handleLinkClick(event, "/blog")}
+              >
+                Blog
+              </a>
+            </li>
           </ul>
 
           <div className="nav-actions">
@@ -96,7 +124,11 @@ export default function Navbar() {
               )}
             </button>
 
-            <a href={sectionHref("contact")} className="btn btn--quiet nav-cta">
+            <a
+              href={sectionHref("contact")}
+              className="btn btn--quiet nav-cta"
+              onClick={(event) => handleLinkClick(event, sectionHref("contact"))}
+            >
               Contact
             </a>
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePortfolioData } from "../context/PortfolioDataContext";
 import "./Hero.css";
 
 type FeaturedBuild = {
@@ -7,50 +8,35 @@ type FeaturedBuild = {
   summary: string;
   image: string;
   alt: string;
-  caseStudy: string;
+  caseStudy?: string;
 };
 
-const featuredBuilds: FeaturedBuild[] = [
-  {
-    id: "noctune",
-    name: "Noctune",
-    summary: "Local-first desktop music player built with Tauri, Rust, and React.",
-    image: "/noctune/noctune-full-player.webp",
-    alt: "Noctune desktop music player interface showing playback, queue, and track context",
-    caseStudy: "/projects/noctune",
-  },
-  {
-    id: "pockt",
-    name: "Pockt",
-    summary: "Self-hosted finance app tracking spendable cash with an MCP server for AI agents.",
-    image: "/pockt/dashboard-light.webp",
-    alt: "Pockt personal finance dashboard showing net disposable cash and timeline",
-    caseStudy: "/projects/pockt",
-  },
-  {
-    id: "erp-tumbuh",
-    name: "ERP Tumbuh",
-    summary: "Multi-company Laravel ERP with per-company financial books and audit trails.",
-    image: "/erp-tumbuh/erp-setup-dashboard.webp",
-    alt: "ERP Tumbuh setup dashboard showing operational readiness and shortcuts",
-    caseStudy: "/projects/erp-tumbuh",
-  },
-  {
-    id: "ferrum-scan",
-    name: "ferrum-scan",
-    summary: "Multithreaded Rust CLI that scans repositories for LOC, duplicates, and Git health.",
-    image: "/ferrum-scan/ferrum-scan-demo.webp",
-    alt: "ferrum-scan CLI output displaying parallel file counts and lines of code breakdown",
-    caseStudy: "/projects/ferrum-scan",
-  },
-];
-
 export default function Hero({ onCaseStudy }: { onCaseStudy?: (path: string) => void }) {
+  const { data } = usePortfolioData();
+  const { hero } = data.settings;
   const [activeIndex, setActiveIndex] = useState(0);
-  const active = featuredBuilds[activeIndex];
 
-  const openBuild = (event: React.MouseEvent<HTMLAnchorElement>, path: string) => {
-    if (!onCaseStudy) return;
+  const publishedWithImage = [...data.projects]
+    .filter((p) => p.published && Boolean(p.image))
+    .sort((a, b) => a.sort_order - b.sort_order);
+
+  const featuredSource = publishedWithImage.filter((p) => p.featured);
+  const buildsSource = featuredSource.length > 0 ? featuredSource : publishedWithImage;
+
+  const featuredBuilds: FeaturedBuild[] = buildsSource.slice(0, 6).map((p) => ({
+    id: p.slug,
+    name: p.name,
+    summary: p.featured_summary || p.description,
+    image: p.image || "",
+    alt: p.image_alt || p.name,
+    caseStudy: p.case_study_slug ? `/projects/${p.case_study_slug}` : undefined,
+  }));
+
+  const safeIndex = activeIndex < featuredBuilds.length ? activeIndex : 0;
+  const active = featuredBuilds[safeIndex];
+
+  const openBuild = (event: React.MouseEvent<HTMLAnchorElement>, path?: string) => {
+    if (!onCaseStudy || !path) return;
     event.preventDefault();
     onCaseStudy(path);
   };
@@ -60,89 +46,93 @@ export default function Hero({ onCaseStudy }: { onCaseStudy?: (path: string) => 
       <div className="container">
         <div className="hero-grid">
           <div className="hero-copy">
-            <h1 className="hero-name">Heryana Romansyah{"\u00A0"}P.</h1>
+            <h1 className="hero-name">{hero.name}</h1>
 
-            <p className="lead hero-lead">
-              I build Rust tools, desktop apps, and web systems at Banyumedia.
-            </p>
+            <p className="lead hero-lead">{hero.lead}</p>
 
             <div className="hero-actions">
-              <a href="#contact" className="btn btn--primary">
-                Contact me
+              <a href={hero.ctaHref || "#contact"} className="btn btn--primary">
+                {hero.ctaLabel || "Contact me"}
               </a>
-              <a
-                href="/CV-Heryana-Romansyah.pdf"
-                download="CV-Heryana-Romansyah.pdf"
-                className="btn btn--quiet"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Download CV
-              </a>
+              {hero.cvUrl && (
+                <a
+                  href={hero.cvUrl}
+                  download="CV-Heryana-Romansyah.pdf"
+                  className="btn btn--quiet"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {hero.cvLabel || "Download CV"}
+                </a>
+              )}
             </div>
 
             <div className="hero-meta-row" aria-label="Availability and location">
-              <span className="tag tag--in" role="status">Open to remote</span>
-              <span className="hero-location">Yogyakarta, ID</span>
+              <span className="tag tag--in" role="status">{hero.availability}</span>
+              <span className="hero-location">{hero.location}</span>
             </div>
           </div>
 
-          <div className="hero-stage">
-            <div className="hero-tabs" role="tablist" aria-label="Featured builds">
-              {featuredBuilds.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={idx === activeIndex}
-                  aria-controls="hero-stage-panel"
-                  id={`hero-tab-${item.id}`}
-                  className={`hero-tab ${idx === activeIndex ? "is-active" : ""}`}
-                  onClick={() => setActiveIndex(idx)}
-                >
-                  <span className="hero-tab-num num">{String(idx + 1).padStart(2, "0")}</span>
-                  <span>{item.name}</span>
-                </button>
-              ))}
-            </div>
+          {active && (
+            <div className="hero-stage">
+              <div className="hero-tabs" role="tablist" aria-label="Featured builds">
+                {featuredBuilds.map((item, idx) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={idx === safeIndex}
+                    aria-controls="hero-stage-panel"
+                    id={`hero-tab-${item.id}`}
+                    className={`hero-tab ${idx === safeIndex ? "is-active" : ""}`}
+                    onClick={() => setActiveIndex(idx)}
+                  >
+                    <span className="hero-tab-num num">{String(idx + 1).padStart(2, "0")}</span>
+                    <span>{item.name}</span>
+                  </button>
+                ))}
+              </div>
 
-            <div
-              key={active.id}
-              id="hero-stage-panel"
-              role="tabpanel"
-              aria-labelledby={`hero-tab-${active.id}`}
-              className="hero-stage-panel panel-animate"
-            >
               <div
-                className="hero-stage-frame"
-                data-slot="hero"
-                data-kind="product"
-                data-alt={active.alt}
+                key={active.id}
+                id="hero-stage-panel"
+                role="tabpanel"
+                aria-labelledby={`hero-tab-${active.id}`}
+                className="hero-stage-panel panel-animate"
               >
-                <img
-                  src={active.image}
-                  alt={active.alt}
-                  width={1600}
-                  height={1000}
-                  {...({ fetchpriority: "high" } as Record<string, string>)}
-                />
-              </div>
-
-              <div className="hero-stage-caption">
-                <div className="hero-stage-info">
-                  <span className="hero-stage-name">{active.name}</span>
-                  <span className="hero-stage-summary">{active.summary}</span>
-                </div>
-                <a
-                  href={active.caseStudy}
-                  className="hero-stage-link"
-                  onClick={(event) => openBuild(event, active.caseStudy)}
+                <div
+                  className="hero-stage-frame"
+                  data-slot="hero"
+                  data-kind="product"
+                  data-alt={active.alt}
                 >
-                  Read case study
-                </a>
+                  <img
+                    src={active.image}
+                    alt={active.alt}
+                    width={1600}
+                    height={1000}
+                    {...({ fetchpriority: "high" } as Record<string, string>)}
+                  />
+                </div>
+
+                <div className="hero-stage-caption">
+                  <div className="hero-stage-info">
+                    <span className="hero-stage-name">{active.name}</span>
+                    <span className="hero-stage-summary">{active.summary}</span>
+                  </div>
+                  {active.caseStudy && (
+                    <a
+                      href={active.caseStudy}
+                      className="hero-stage-link"
+                      onClick={(event) => openBuild(event, active.caseStudy)}
+                    >
+                      Read case study
+                    </a>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     </section>
