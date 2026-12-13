@@ -104,6 +104,95 @@ const blogCoverImageSchema = z.object({
   caption: z.string().optional(),
 });
 
+const heroPatchSchema = z
+  .object({
+    name: z.string().optional(),
+    lead: z.string().optional(),
+    ctaLabel: z.string().optional(),
+    ctaHref: z.string().optional(),
+    cvLabel: z.string().optional(),
+    cvUrl: z.string().optional(),
+    availability: z.string().optional(),
+    location: z.string().optional(),
+  })
+  .describe("Shallow-merged onto existing hero section; omitted keys and {} keep existing values.");
+
+const aboutPatchSchema = z
+  .object({
+    heading: z.string().optional(),
+    paragraphs: z.array(z.string()).optional(),
+    documentedRange: z.string().optional(),
+  })
+  .describe(
+    "Shallow-merged onto existing about section; providing paragraphs replaces the entire paragraphs array."
+  );
+
+const skillItemSchema = z.object({
+  name: z.string().min(1),
+  slug: z.string().optional(),
+  colorLight: z.string().optional(),
+  colorDark: z.string().optional(),
+  src: z.string().optional(),
+  localSrc: z.string().optional(),
+  localDarkSrc: z.string().optional(),
+  monogram: z.string(),
+});
+
+const skillsPatchSchema = z
+  .object({
+    heading: z.string().optional(),
+    lead: z.string().optional(),
+    sections: z
+      .array(
+        z.object({
+          category: z.string().min(1),
+          items: z.array(skillItemSchema),
+        })
+      )
+      .optional(),
+  })
+  .describe(
+    "Shallow-merged onto existing skills section; providing sections replaces the entire sections array."
+  );
+
+const approachPatchSchema = z
+  .object({
+    heading: z.string().optional(),
+    lead: z.string().optional(),
+    habits: z
+      .array(
+        z.object({
+          num: z.string().min(1),
+          title: z.string().min(1),
+          description: z.string().min(1),
+        })
+      )
+      .optional(),
+  })
+  .describe(
+    "Shallow-merged onto existing approach section; providing habits replaces the entire habits array."
+  );
+
+const contactPatchSchema = z
+  .object({
+    heading: z.string().optional(),
+    sub: z.string().optional(),
+    availability: z.string().optional(),
+    location: z.string().optional(),
+    links: z
+      .array(
+        z.object({
+          label: z.string().min(1),
+          handle: z.string(),
+          href: z.string().min(1),
+        })
+      )
+      .optional(),
+  })
+  .describe(
+    "Shallow-merged onto existing contact section; providing links replaces the entire links array."
+  );
+
 const UPLOAD_CONSTRAINT_SUMMARY = `Uploads an image or PDF to the '${MEDIA_CONSTRAINTS.bucket}' Supabase bucket (max ${MEDIA_CONSTRAINTS.maxSizeMB} MB / ${MEDIA_CONSTRAINTS.maxBytes} bytes; allowed MIME types: ${MEDIA_CONSTRAINTS.allowedMimeTypes.join(", ")}) and returns publicUrl. Accepts base64 everywhere or local file_path in stdio mode.`;
 
 /** Creates a configured McpServer instance with full CMS CRUD, media tools, and resources. */
@@ -196,13 +285,13 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Update Site Settings",
       description:
-        "Updates one or more top-level sections of site_settings ('main'): hero, about, skills, approach, contact. Unspecified sections are preserved.",
+        "Shallow-merges top-level fields inside each specified section ('hero', 'about', 'skills', 'approach', 'contact') of site_settings ('main'). Omitted sections, omitted keys, and empty objects '{}' preserve existing values. Array fields inside a section (paragraphs, sections, habits, links) replace that array whole; fetch cms_get_site_settings first before editing array elements.",
       inputSchema: {
-        hero: z.record(z.string(), z.unknown()).optional(),
-        about: z.record(z.string(), z.unknown()).optional(),
-        skills: z.record(z.string(), z.unknown()).optional(),
-        approach: z.record(z.string(), z.unknown()).optional(),
-        contact: z.record(z.string(), z.unknown()).optional(),
+        hero: heroPatchSchema.optional(),
+        about: aboutPatchSchema.optional(),
+        skills: skillsPatchSchema.optional(),
+        approach: approachPatchSchema.optional(),
+        contact: contactPatchSchema.optional(),
       },
       annotations: { idempotentHint: true },
     },
@@ -251,7 +340,7 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Create or Patch Project",
       description:
-        "Creates a new project OR partially updates (PATCH) an existing project matched by id or slug. On existing records, only fields explicitly provided are modified; pass null on nullable fields (image, image_alt, website_url, github_url, case_study_slug, featured_summary) to clear them. Creating a new project requires name, description, year, and category.",
+        "Creates a new project OR partially updates (PATCH) top-level fields of an existing project matched by id or slug. On existing records, omitted fields stay intact and nullable fields accept null to clear. Note: array fields (tags) replace the entire array when provided (fetch current record first to edit elements). Creating a new project requires name, description, year, and category.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().optional(),
@@ -281,7 +370,7 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Reorder Projects",
       description:
-        "Bulk-updates sort_order for projects in a single call based on the given ordered_slugs array (start_at defaults to 1).",
+        "Bulk-updates sort_order for projects in a single call based on ordered_slugs (start_at defaults to 1). Any existing projects omitted from ordered_slugs are automatically shifted after the listed items (starting at start_at + ordered_slugs.length) in their current relative order to prevent sort_order collisions.",
       inputSchema: {
         ordered_slugs: z.array(z.string().min(1)).min(1),
         start_at: z.number().int().min(0).default(1),
@@ -348,7 +437,7 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Create or Patch Case Study",
       description:
-        "Creates a new case study OR partially updates (PATCH) an existing case study by slug. On existing records, omitted fields remain intact. Creating a new case study requires name, eyebrow, year, summary, role, challenge, approach, and outcome.",
+        "Creates a new case study OR partially updates (PATCH) top-level fields of an existing case study by slug. On existing records, omitted top-level fields stay intact. Note: array fields (stack, images, showcases, links) replace the entire array when provided (fetch cms_get_case_study first and send the complete array when editing nested items or descriptions). Creating a new case study requires name, eyebrow, year, summary, role, challenge, approach, and outcome.",
       inputSchema: {
         slug: z.string().min(1),
         name: z.string().min(1).optional(),
@@ -431,7 +520,7 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Create or Patch Blog Post",
       description:
-        "Creates a new blog post OR partially updates (PATCH) an existing post matched by id or slug. On existing records, omitted fields remain unchanged; updating cover_images automatically syncs primary cover_image/cover_alt unless overridden. Creating a new post requires title and content_md.",
+        "Creates a new blog post OR partially updates (PATCH) top-level fields of an existing post matched by id or slug. On existing records, omitted fields remain unchanged. Note: array fields (tags, cover_images) replace the entire array when provided (fetch cms_get_post first to edit elements); updating cover_images also syncs primary cover_image/cover_alt unless overridden. Creating a new post requires title and content_md.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().optional(),

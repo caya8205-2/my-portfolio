@@ -389,21 +389,27 @@ export async function reorderProjects(orderedSlugs: string[], startAt = 1) {
   }
 
   const client = getServiceClient();
-  const { data: existingRows, error: fetchError } = await client
+  const { data: allRows, error: fetchError } = await client
     .from("projects")
-    .select("id, slug, name")
-    .in("slug", normalized);
+    .select("id, slug, name, sort_order")
+    .order("sort_order", { ascending: true })
+    .order("slug", { ascending: true });
 
-  if (fetchError) throw new Error(`Failed checking project slugs: ${fetchError.message}`);
+  if (fetchError) throw new Error(`Failed loading projects for reorder: ${fetchError.message}`);
 
-  const foundSet = new Set((existingRows ?? []).map((row) => String(row.slug)));
+  const allSlugs = (allRows ?? []).map((row) => String(row.slug));
+  const foundSet = new Set(allSlugs);
   const missing = normalized.filter((slug) => !foundSet.has(slug));
   if (missing.length > 0) {
     throw new Error(`Unknown project slug(s): ${missing.join(", ")}`);
   }
 
+  // Append any unlisted projects right after ordered_slugs so partial arrays never collide.
+  const unlisted = allSlugs.filter((slug) => !unique.has(slug));
+  const fullSequence = [...normalized, ...unlisted];
+
   const updates = await Promise.all(
-    normalized.map(async (slug, idx) => {
+    fullSequence.map(async (slug, idx) => {
       const nextOrder = startAt + idx;
       const { data, error } = await client
         .from("projects")
@@ -416,7 +422,12 @@ export async function reorderProjects(orderedSlugs: string[], startAt = 1) {
     })
   );
 
-  return updates.sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+  return {
+    startAt,
+    requestedCount: normalized.length,
+    totalProjects: updates.length,
+    projects: updates.sort((a, b) => Number(a.sort_order) - Number(b.sort_order)),
+  };
 }
 
 export async function deleteProject(lookup: {
