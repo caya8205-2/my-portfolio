@@ -9,6 +9,7 @@ import {
   deleteProject,
   getCaseStudy,
   getCmsSnapshot,
+  getMedia,
   getPost,
   getProject,
   getSiteSettings,
@@ -16,6 +17,8 @@ import {
   listMedia,
   listPosts,
   listProjects,
+  MEDIA_CONSTRAINTS,
+  reorderProjects,
   updateSiteSettings,
   uploadMedia,
   upsertCaseStudy,
@@ -59,7 +62,18 @@ function wrapTool<TArgs>(handler: (args: TArgs) => Promise<unknown>) {
   };
 }
 
-const projectCategorySchema = z.enum(["rust", "web", "ai"]);
+const projectCategorySchema = z
+  .enum(["rust", "systems", "web", "ai"])
+  .describe(
+    "Category key: 'rust' (alias 'systems') maps to 'Systems & CLI' (includes Rust, C#, desktop apps, game server emulators, and CLIs), 'web' = 'Web & ERP', 'ai' = 'AI & Agents'."
+  );
+
+const deleteModeSchema = z
+  .enum(["unpublish", "permanent"])
+  .default("unpublish")
+  .describe(
+    "Deletion safety mode: defaults to 'unpublish' (soft-delete sets published=false). Set 'permanent' together with matching confirm_slug to hard-delete."
+  );
 
 const caseStudyImageSchema = z.object({
   src: z.string().min(1),
@@ -90,11 +104,13 @@ const blogCoverImageSchema = z.object({
   caption: z.string().optional(),
 });
 
+const UPLOAD_CONSTRAINT_SUMMARY = `Uploads an image or PDF to the '${MEDIA_CONSTRAINTS.bucket}' Supabase bucket (max ${MEDIA_CONSTRAINTS.maxSizeMB} MB / ${MEDIA_CONSTRAINTS.maxBytes} bytes; allowed MIME types: ${MEDIA_CONSTRAINTS.allowedMimeTypes.join(", ")}) and returns publicUrl. Accepts base64 everywhere or local file_path in stdio mode.`;
+
 /** Creates a configured McpServer instance with full CMS CRUD, media tools, and resources. */
 export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServer {
   const server = new McpServer({
     name: "portfolio-cms-mcp",
-    version: "1.0.0",
+    version: "1.1.0",
   });
 
   server.registerResource(
@@ -102,7 +118,8 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     "cms://snapshot",
     {
       title: "Portfolio CMS Snapshot",
-      description: "Live overview counts and summaries across site_settings, projects, case_studies, and posts.",
+      description:
+        "Live overview counts and summaries across site_settings, projects, case_studies, and posts.",
       mimeType: "application/json",
     },
     async () => ({
@@ -140,7 +157,7 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     {
       title: "Get CMS Snapshot",
       description:
-        "Returns counts and summaries across site_settings, projects, case_studies, and blog posts.",
+        "Returns counts, category label mapping, media upload constraints, and summaries across site_settings, projects, case_studies, and blog posts.",
       annotations: { readOnlyHint: true },
     },
     async () => {
@@ -196,7 +213,8 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     "cms_list_projects",
     {
       title: "List Projects",
-      description: "Lists portfolio projects ordered by sort_order, with optional filters.",
+      description:
+        "Lists portfolio projects ordered by sort_order. Note: category 'rust' (or alias 'systems') represents the 'Systems & CLI' filter (Rust, C#, desktop apps, emulators, and CLIs).",
       inputSchema: {
         category: projectCategorySchema.optional(),
         featured: z.boolean().optional(),
@@ -231,18 +249,18 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   server.registerTool(
     "cms_upsert_project",
     {
-      title: "Create or Update Project",
+      title: "Create or Patch Project",
       description:
-        "Creates a new project or updates an existing project matched by id or slug.",
+        "Creates a new project OR partially updates (PATCH) an existing project matched by id or slug. On existing records, only fields explicitly provided are modified; pass null on nullable fields (image, image_alt, website_url, github_url, case_study_slug, featured_summary) to clear them. Creating a new project requires name, description, year, and category.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().optional(),
-        name: z.string().min(1),
-        description: z.string().min(1),
+        name: z.string().min(1).optional(),
+        description: z.string().min(1).optional(),
         tags: z.array(z.string()).optional(),
         status: z.string().optional(),
-        year: z.string().min(1),
-        category: projectCategorySchema,
+        year: z.string().min(1).optional(),
+        category: projectCategorySchema.optional(),
         image: z.string().nullable().optional(),
         image_alt: z.string().nullable().optional(),
         website_url: z.string().nullable().optional(),
@@ -259,17 +277,40 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   );
 
   server.registerTool(
+    "cms_reorder_projects",
+    {
+      title: "Reorder Projects",
+      description:
+        "Bulk-updates sort_order for projects in a single call based on the given ordered_slugs array (start_at defaults to 1).",
+      inputSchema: {
+        ordered_slugs: z.array(z.string().min(1)).min(1),
+        start_at: z.number().int().min(0).default(1),
+      },
+      annotations: { idempotentHint: true },
+    },
+    wrapTool(async ({ ordered_slugs, start_at }) => reorderProjects(ordered_slugs, start_at))
+  );
+
+  server.registerTool(
     "cms_delete_project",
     {
-      title: "Delete Project",
-      description: "Deletes a project permanently by id or slug.",
+      title: "Unpublish or Delete Project",
+      description:
+        "Safely hides a project by setting published=false (mode='unpublish', default), or permanently removes it when mode='permanent' and confirm_slug matches the project's slug.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().min(1).optional(),
+        mode: deleteModeSchema,
+        confirm_slug: z
+          .string()
+          .optional()
+          .describe("Required when mode='permanent'; must exactly match the project's slug."),
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(async (args) => deleteProject(args))
+    wrapTool(async ({ id, slug, mode, confirm_slug }) =>
+      deleteProject({ id, slug, mode, confirmSlug: confirm_slug })
+    )
   );
 
   server.registerTool(
@@ -305,20 +346,20 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   server.registerTool(
     "cms_upsert_case_study",
     {
-      title: "Create or Update Case Study",
+      title: "Create or Patch Case Study",
       description:
-        "Creates or updates a case study by slug, supporting standard gallery images and showcase groups.",
+        "Creates a new case study OR partially updates (PATCH) an existing case study by slug. On existing records, omitted fields remain intact. Creating a new case study requires name, eyebrow, year, summary, role, challenge, approach, and outcome.",
       inputSchema: {
         slug: z.string().min(1),
-        name: z.string().min(1),
-        eyebrow: z.string().min(1),
-        year: z.string().min(1),
-        summary: z.string().min(1),
-        role: z.string().min(1),
+        name: z.string().min(1).optional(),
+        eyebrow: z.string().min(1).optional(),
+        year: z.string().min(1).optional(),
+        summary: z.string().min(1).optional(),
+        role: z.string().min(1).optional(),
         stack: z.array(z.string()).optional(),
-        challenge: z.string().min(1),
-        approach: z.string().min(1),
-        outcome: z.string().min(1),
+        challenge: z.string().min(1).optional(),
+        approach: z.string().min(1).optional(),
+        outcome: z.string().min(1).optional(),
         images: z.array(caseStudyImageSchema).optional(),
         showcases: z.array(caseStudyShowcaseSchema).optional(),
         links: z.array(caseStudyLinkSchema).optional(),
@@ -332,14 +373,22 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   server.registerTool(
     "cms_delete_case_study",
     {
-      title: "Delete Case Study",
-      description: "Deletes a case study permanently by slug.",
+      title: "Unpublish or Delete Case Study",
+      description:
+        "Safely hides a case study by setting published=false (mode='unpublish', default), or permanently deletes it when mode='permanent' and confirm_slug matches slug.",
       inputSchema: {
         slug: z.string().min(1),
+        mode: deleteModeSchema,
+        confirm_slug: z
+          .string()
+          .optional()
+          .describe("Required when mode='permanent'; must exactly match slug."),
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(async ({ slug }) => deleteCaseStudy(slug))
+    wrapTool(async ({ slug, mode, confirm_slug }) =>
+      deleteCaseStudy(slug, { mode, confirmSlug: confirm_slug })
+    )
   );
 
   server.registerTool(
@@ -380,15 +429,15 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   server.registerTool(
     "cms_upsert_post",
     {
-      title: "Create or Update Blog Post",
+      title: "Create or Patch Blog Post",
       description:
-        "Creates or updates a blog post by id or slug, supporting markdown body and multi-image cover_images.",
+        "Creates a new blog post OR partially updates (PATCH) an existing post matched by id or slug. On existing records, omitted fields remain unchanged; updating cover_images automatically syncs primary cover_image/cover_alt unless overridden. Creating a new post requires title and content_md.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().optional(),
-        title: z.string().min(1),
+        title: z.string().min(1).optional(),
         excerpt: z.string().optional(),
-        content_md: z.string(),
+        content_md: z.string().optional(),
         cover_image: z.string().nullable().optional(),
         cover_alt: z.string().nullable().optional(),
         cover_images: z.array(blogCoverImageSchema).optional(),
@@ -404,15 +453,23 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   server.registerTool(
     "cms_delete_post",
     {
-      title: "Delete Blog Post",
-      description: "Deletes a blog post permanently by id or slug.",
+      title: "Unpublish or Delete Blog Post",
+      description:
+        "Safely hides a blog post by setting published=false (mode='unpublish', default), or permanently deletes it when mode='permanent' and confirm_slug matches the post's slug.",
       inputSchema: {
         id: z.string().uuid().optional(),
         slug: z.string().min(1).optional(),
+        mode: deleteModeSchema,
+        confirm_slug: z
+          .string()
+          .optional()
+          .describe("Required when mode='permanent'; must exactly match the post's slug."),
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(async (args) => deletePost(args))
+    wrapTool(async ({ id, slug, mode, confirm_slug }) =>
+      deletePost({ id, slug, mode, confirmSlug: confirm_slug })
+    )
   );
 
   server.registerTool(
@@ -430,17 +487,49 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
   );
 
   server.registerTool(
+    "cms_get_media",
+    {
+      title: "Get Media Metadata & Constraints",
+      description:
+        "Returns upload constraints (15 MB max size and allowed MIME types) plus metadata and publicUrl for an object path in 'portfolio-media' if path is given.",
+      inputSchema: {
+        path: z
+          .string()
+          .optional()
+          .describe("Optional bucket-relative object path (e.g. 'case-studies/selena-port/shot.png')."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    wrapTool(async ({ path: objectPath }) => getMedia(objectPath))
+  );
+
+  server.registerTool(
     "cms_upload_media",
     {
       title: "Upload Storage Media",
-      description:
-        "Uploads an image or PDF to the Supabase 'portfolio-media' bucket and returns its publicUrl. Accepts base64 content (or local file_path in stdio mode).",
+      description: UPLOAD_CONSTRAINT_SUMMARY,
       inputSchema: {
-        filename: z.string().min(1),
-        base64: z.string().optional(),
-        file_path: z.string().optional(),
-        content_type: z.string().optional(),
-        folder: z.string().optional(),
+        filename: z.string().min(1).describe("Target filename with extension (e.g. 'cover.webp')."),
+        base64: z
+          .string()
+          .optional()
+          .describe(
+            `Base64 file bytes (raw or data URL). Max decoded size: ${MEDIA_CONSTRAINTS.maxSizeMB} MB (${MEDIA_CONSTRAINTS.maxBytes} bytes). Allowed MIME types: ${MEDIA_CONSTRAINTS.allowedMimeTypes.join(", ")}.`
+          ),
+        file_path: z
+          .string()
+          .optional()
+          .describe("Local filesystem path (allowed ONLY in local stdio mode; disabled over HTTP)."),
+        content_type: z
+          .string()
+          .optional()
+          .describe(
+            `Optional explicit MIME type; inferred from filename extension when omitted. Allowed: ${MEDIA_CONSTRAINTS.allowedMimeTypes.join(", ")}.`
+          ),
+        folder: z
+          .string()
+          .optional()
+          .describe("Bucket folder prefix (e.g. 'case-studies/selena-port' or 'blog/my-post')."),
       },
     },
     wrapTool(async (args) => {
@@ -480,13 +569,18 @@ export function createCmsMcpServer(options: CreateCmsMcpServerOptions): McpServe
     "cms_delete_media",
     {
       title: "Delete Storage Media",
-      description: "Deletes a file from the 'portfolio-media' Supabase Storage bucket by relative path.",
+      description:
+        "Permanently deletes a file from the 'portfolio-media' Supabase Storage bucket. Requires confirm_path to match path.",
       inputSchema: {
         path: z.string().min(1),
+        confirm_path: z
+          .string()
+          .min(1)
+          .describe("Must match 'path' exactly to confirm permanent storage deletion."),
       },
       annotations: { destructiveHint: true },
     },
-    wrapTool(async ({ path: objectPath }) => deleteMedia(objectPath))
+    wrapTool(async ({ path: objectPath, confirm_path }) => deleteMedia(objectPath, confirm_path))
   );
 
   return server;

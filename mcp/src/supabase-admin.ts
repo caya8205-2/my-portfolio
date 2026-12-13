@@ -15,6 +15,27 @@ const ALLOWED_MEDIA_TYPES = new Set([
   "application/pdf",
 ]);
 
+export const MEDIA_CONSTRAINTS = {
+  bucket: STORAGE_BUCKET,
+  maxBytes: MAX_MEDIA_BYTES,
+  maxSizeMB: 15,
+  allowedMimeTypes: Array.from(ALLOWED_MEDIA_TYPES),
+} as const;
+
+export type ProjectCategory = "rust" | "web" | "ai";
+export type ProjectCategoryInput = ProjectCategory | "systems";
+export type DeleteMode = "unpublish" | "permanent";
+
+export const PROJECT_CATEGORY_LABELS: Record<ProjectCategory, string> = {
+  rust: "Systems & CLI (Rust, C#, desktop, emulators, CLIs)",
+  web: "Web & ERP",
+  ai: "AI & Agents",
+};
+
+export function normalizeProjectCategory(input: ProjectCategoryInput): ProjectCategory {
+  return input === "systems" ? "rust" : input;
+}
+
 const EXT_TO_MIME: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -57,6 +78,21 @@ export function slugify(input: string): string {
     .replace(/\s+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+function cleanNullableString(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed || null;
+}
+
+function normalizeObjectPath(rawPath: string): string {
+  const cleaned = rawPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!cleaned || cleaned.includes("..")) {
+    throw new Error("Invalid media object path.");
+  }
+  return cleaned;
 }
 
 /** Verifies Supabase Auth email/password credentials and checks `public.admin_users`. */
@@ -181,7 +217,7 @@ export async function updateSiteSettings(patch: SiteSettingsPatch) {
 }
 
 export async function listProjects(filters?: {
-  category?: "rust" | "web" | "ai";
+  category?: ProjectCategoryInput;
   featured?: boolean;
   published?: boolean;
   search?: string;
@@ -189,7 +225,9 @@ export async function listProjects(filters?: {
   const client = getServiceClient();
   let query = client.from("projects").select("*").order("sort_order", { ascending: true });
 
-  if (filters?.category) query = query.eq("category", filters.category);
+  if (filters?.category) {
+    query = query.eq("category", normalizeProjectCategory(filters.category));
+  }
   if (typeof filters?.featured === "boolean") query = query.eq("featured", filters.featured);
   if (typeof filters?.published === "boolean") query = query.eq("published", filters.published);
 
@@ -214,7 +252,7 @@ export async function getProject(lookup: { id?: string; slug?: string }) {
   }
 
   let query = client.from("projects").select("*");
-  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", lookup.slug!);
+  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", slugify(lookup.slug!));
 
   const { data, error } = await query.maybeSingle();
   if (error) throw new Error(`Failed loading project: ${error.message}`);
@@ -224,12 +262,12 @@ export async function getProject(lookup: { id?: string; slug?: string }) {
 export interface UpsertProjectInput {
   id?: string;
   slug?: string;
-  name: string;
-  description: string;
+  name?: string;
+  description?: string;
   tags?: string[];
   status?: string;
-  year: string;
-  category: "rust" | "web" | "ai";
+  year?: string;
+  category?: ProjectCategoryInput;
   image?: string | null;
   image_alt?: string | null;
   website_url?: string | null;
@@ -241,8 +279,74 @@ export interface UpsertProjectInput {
   published?: boolean;
 }
 
+async function findExistingProject(id?: string, slug?: string, name?: string) {
+  if (id) {
+    const byId = await getProject({ id });
+    if (byId) return byId;
+  }
+  const candidateSlug = slug ? slugify(slug) : name ? slugify(name) : "";
+  if (candidateSlug) {
+    return getProject({ slug: candidateSlug });
+  }
+  return null;
+}
+
 export async function upsertProject(input: UpsertProjectInput) {
   const client = getServiceClient();
+  const existing = await findExistingProject(input.id, input.slug, input.name);
+
+  if (existing) {
+    const patch: Record<string, unknown> = {};
+    if (input.slug !== undefined) {
+      const normalized = slugify(input.slug);
+      if (!normalized) throw new Error("Project slug cannot be empty.");
+      patch.slug = normalized;
+    }
+    if (input.name !== undefined) {
+      const trimmed = input.name.trim();
+      if (!trimmed) throw new Error("Project name cannot be empty.");
+      patch.name = trimmed;
+    }
+    if (input.description !== undefined) patch.description = input.description.trim();
+    if (input.tags !== undefined) patch.tags = input.tags;
+    if (input.status !== undefined) patch.status = input.status.trim() || "Personal";
+    if (input.year !== undefined) patch.year = input.year.trim();
+    if (input.category !== undefined) patch.category = normalizeProjectCategory(input.category);
+    if (input.image !== undefined) patch.image = cleanNullableString(input.image);
+    if (input.image_alt !== undefined) patch.image_alt = cleanNullableString(input.image_alt);
+    if (input.website_url !== undefined) patch.website_url = cleanNullableString(input.website_url);
+    if (input.github_url !== undefined) patch.github_url = cleanNullableString(input.github_url);
+    if (input.case_study_slug !== undefined) {
+      patch.case_study_slug = cleanNullableString(input.case_study_slug);
+    }
+    if (input.featured !== undefined) patch.featured = input.featured;
+    if (input.featured_summary !== undefined) {
+      patch.featured_summary = cleanNullableString(input.featured_summary);
+    }
+    if (input.sort_order !== undefined) patch.sort_order = input.sort_order;
+    if (input.published !== undefined) patch.published = input.published;
+
+    if (Object.keys(patch).length === 0) {
+      return existing;
+    }
+
+    const { data, error } = await client
+      .from("projects")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single();
+
+    if (error) throw new Error(`Failed updating project: ${error.message}`);
+    return data;
+  }
+
+  if (!input.name?.trim() || !input.description?.trim() || !input.year?.trim() || !input.category) {
+    throw new Error(
+      "Creating a new project requires name, description, year, and category ('rust' | 'systems' | 'web' | 'ai')."
+    );
+  }
+
   const normalizedSlug = slugify(input.slug?.trim() || input.name);
   if (!normalizedSlug) {
     throw new Error("Project slug cannot be empty.");
@@ -256,44 +360,106 @@ export async function upsertProject(input: UpsertProjectInput) {
     tags: input.tags ?? [],
     status: input.status?.trim() || "Personal",
     year: input.year.trim(),
-    category: input.category,
-    image: input.image?.trim() || null,
-    image_alt: input.image_alt?.trim() || null,
-    website_url: input.website_url?.trim() || null,
-    github_url: input.github_url?.trim() || null,
-    case_study_slug: input.case_study_slug?.trim() || null,
+    category: normalizeProjectCategory(input.category),
+    image: cleanNullableString(input.image) ?? null,
+    image_alt: cleanNullableString(input.image_alt) ?? null,
+    website_url: cleanNullableString(input.website_url) ?? null,
+    github_url: cleanNullableString(input.github_url) ?? null,
+    case_study_slug: cleanNullableString(input.case_study_slug) ?? null,
     featured: input.featured ?? false,
-    featured_summary: input.featured_summary?.trim() || null,
+    featured_summary: cleanNullableString(input.featured_summary) ?? null,
     sort_order: input.sort_order ?? 0,
     published: input.published ?? true,
   };
 
-  const conflictTarget = input.id ? "id" : "slug";
-  const { data, error } = await client
-    .from("projects")
-    .upsert(payload, { onConflict: conflictTarget })
-    .select("*")
-    .single();
-
-  if (error) throw new Error(`Failed saving project: ${error.message}`);
+  const { data, error } = await client.from("projects").insert(payload).select("*").single();
+  if (error) throw new Error(`Failed creating project: ${error.message}`);
   return data;
 }
 
-export async function deleteProject(lookup: { id?: string; slug?: string }) {
+export async function reorderProjects(orderedSlugs: string[], startAt = 1) {
+  const normalized = orderedSlugs.map((raw) => slugify(raw)).filter(Boolean);
+  if (normalized.length === 0) {
+    throw new Error("ordered_slugs must contain at least one valid project slug.");
+  }
+
+  const unique = new Set(normalized);
+  if (unique.size !== normalized.length) {
+    throw new Error("ordered_slugs contains duplicate project slugs.");
+  }
+
   const client = getServiceClient();
-  if (!lookup.id && !lookup.slug) {
-    throw new Error("Provide either 'id' or 'slug' to delete a project.");
+  const { data: existingRows, error: fetchError } = await client
+    .from("projects")
+    .select("id, slug, name")
+    .in("slug", normalized);
+
+  if (fetchError) throw new Error(`Failed checking project slugs: ${fetchError.message}`);
+
+  const foundSet = new Set((existingRows ?? []).map((row) => String(row.slug)));
+  const missing = normalized.filter((slug) => !foundSet.has(slug));
+  if (missing.length > 0) {
+    throw new Error(`Unknown project slug(s): ${missing.join(", ")}`);
   }
 
-  let query = client.from("projects").delete();
-  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", lookup.slug!);
+  const updates = await Promise.all(
+    normalized.map(async (slug, idx) => {
+      const nextOrder = startAt + idx;
+      const { data, error } = await client
+        .from("projects")
+        .update({ sort_order: nextOrder })
+        .eq("slug", slug)
+        .select("id, slug, name, sort_order")
+        .single();
+      if (error) throw new Error(`Failed updating sort_order for '${slug}': ${error.message}`);
+      return data;
+    })
+  );
 
-  const { data, error } = await query.select("id, slug, name");
+  return updates.sort((a, b) => Number(a.sort_order) - Number(b.sort_order));
+}
+
+export async function deleteProject(lookup: {
+  id?: string;
+  slug?: string;
+  mode?: DeleteMode;
+  confirmSlug?: string;
+}) {
+  const client = getServiceClient();
+  const existing = await getProject(lookup);
+  if (!existing) {
+    throw new Error(
+      `No project matched ${lookup.id ? `id=${lookup.id}` : `slug=${lookup.slug}`}.`
+    );
+  }
+
+  const mode = lookup.mode ?? "unpublish";
+  if (mode === "unpublish") {
+    const { data, error } = await client
+      .from("projects")
+      .update({ published: false })
+      .eq("id", existing.id)
+      .select("id, slug, name, published")
+      .single();
+    if (error) throw new Error(`Failed unpublishing project: ${error.message}`);
+    return { mode: "unpublish", unpublished: true, project: data };
+  }
+
+  if (!lookup.confirmSlug || slugify(lookup.confirmSlug) !== existing.slug) {
+    throw new Error(
+      `Permanent delete aborted: pass confirm_slug='${existing.slug}' to confirm deleting project '${existing.slug}'.`
+    );
+  }
+
+  const { data, error } = await client
+    .from("projects")
+    .delete()
+    .eq("id", existing.id)
+    .select("id, slug, name")
+    .single();
+
   if (error) throw new Error(`Failed deleting project: ${error.message}`);
-  if (!data || data.length === 0) {
-    throw new Error(`No project matched ${lookup.id ? `id=${lookup.id}` : `slug=${lookup.slug}`}.`);
-  }
-  return data[0];
+  return { mode: "permanent", deleted: true, project: data };
 }
 
 export async function listCaseStudies(filters?: { published?: boolean }) {
@@ -322,15 +488,15 @@ export async function getCaseStudy(slug: string) {
 
 export interface UpsertCaseStudyInput {
   slug: string;
-  name: string;
-  eyebrow: string;
-  year: string;
-  summary: string;
-  role: string;
+  name?: string;
+  eyebrow?: string;
+  year?: string;
+  summary?: string;
+  role?: string;
   stack?: string[];
-  challenge: string;
-  approach: string;
-  outcome: string;
+  challenge?: string;
+  approach?: string;
+  outcome?: string;
   images?: { src: string; alt: string; caption?: string }[];
   showcases?: {
     title: string;
@@ -347,6 +513,60 @@ export async function upsertCaseStudy(input: UpsertCaseStudyInput) {
   const normalizedSlug = slugify(input.slug);
   if (!normalizedSlug) {
     throw new Error("Case study slug cannot be empty.");
+  }
+
+  const existing = await getCaseStudy(normalizedSlug);
+
+  if (existing) {
+    const patch: Record<string, unknown> = {};
+    if (input.name !== undefined) patch.name = input.name.trim();
+    if (input.eyebrow !== undefined) patch.eyebrow = input.eyebrow.trim();
+    if (input.year !== undefined) patch.year = input.year.trim();
+    if (input.summary !== undefined) patch.summary = input.summary.trim();
+    if (input.role !== undefined) patch.role = input.role.trim();
+    if (input.stack !== undefined) patch.stack = input.stack;
+    if (input.challenge !== undefined) patch.challenge = input.challenge.trim();
+    if (input.approach !== undefined) patch.approach = input.approach.trim();
+    if (input.outcome !== undefined) patch.outcome = input.outcome.trim();
+    if (input.images !== undefined) {
+      patch.images = input.images.map((img) => ({
+        src: img.src.trim(),
+        alt: img.alt.trim(),
+        caption: img.caption?.trim() ?? "",
+      }));
+    }
+    if (input.showcases !== undefined) patch.showcases = input.showcases;
+    if (input.links !== undefined) patch.links = input.links;
+    if (input.published !== undefined) patch.published = input.published;
+
+    if (Object.keys(patch).length === 0) {
+      return existing;
+    }
+
+    const { data, error } = await client
+      .from("case_studies")
+      .update(patch)
+      .eq("slug", normalizedSlug)
+      .select("*")
+      .single();
+
+    if (error) throw new Error(`Failed updating case study: ${error.message}`);
+    return data;
+  }
+
+  if (
+    !input.name?.trim() ||
+    !input.eyebrow?.trim() ||
+    !input.year?.trim() ||
+    !input.summary?.trim() ||
+    !input.role?.trim() ||
+    !input.challenge?.trim() ||
+    !input.approach?.trim() ||
+    !input.outcome?.trim()
+  ) {
+    throw new Error(
+      "Creating a new case study requires name, eyebrow, year, summary, role, challenge, approach, and outcome."
+    );
   }
 
   const payload = {
@@ -372,28 +592,52 @@ export async function upsertCaseStudy(input: UpsertCaseStudyInput) {
 
   const { data, error } = await client
     .from("case_studies")
-    .upsert(payload, { onConflict: "slug" })
+    .insert(payload)
     .select("*")
     .single();
 
-  if (error) throw new Error(`Failed saving case study: ${error.message}`);
+  if (error) throw new Error(`Failed creating case study: ${error.message}`);
   return data;
 }
 
-export async function deleteCaseStudy(slug: string) {
+export async function deleteCaseStudy(
+  slug: string,
+  options?: { mode?: DeleteMode; confirmSlug?: string }
+) {
   const client = getServiceClient();
   const normalizedSlug = slugify(slug);
+  const existing = await getCaseStudy(normalizedSlug);
+  if (!existing) {
+    throw new Error(`Case study '${normalizedSlug}' was not found.`);
+  }
+
+  const mode = options?.mode ?? "unpublish";
+  if (mode === "unpublish") {
+    const { data, error } = await client
+      .from("case_studies")
+      .update({ published: false })
+      .eq("slug", normalizedSlug)
+      .select("slug, name, published")
+      .single();
+    if (error) throw new Error(`Failed unpublishing case study: ${error.message}`);
+    return { mode: "unpublish", unpublished: true, caseStudy: data };
+  }
+
+  if (!options?.confirmSlug || slugify(options.confirmSlug) !== normalizedSlug) {
+    throw new Error(
+      `Permanent delete aborted: pass confirm_slug='${normalizedSlug}' to confirm deleting case study '${normalizedSlug}'.`
+    );
+  }
+
   const { data, error } = await client
     .from("case_studies")
     .delete()
     .eq("slug", normalizedSlug)
-    .select("slug, name");
+    .select("slug, name")
+    .single();
 
   if (error) throw new Error(`Failed deleting case study: ${error.message}`);
-  if (!data || data.length === 0) {
-    throw new Error(`Case study '${normalizedSlug}' was not found.`);
-  }
-  return data[0];
+  return { mode: "permanent", deleted: true, caseStudy: data };
 }
 
 export async function listPosts(filters?: { published?: boolean; tag?: string; search?: string }) {
@@ -439,7 +683,7 @@ export async function getPost(lookup: { id?: string; slug?: string }) {
   }
 
   let query = client.from("posts").select("*");
-  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", lookup.slug!);
+  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", slugify(lookup.slug!));
 
   const { data, error } = await query.maybeSingle();
   if (error) throw new Error(`Failed loading post: ${error.message}`);
@@ -449,9 +693,9 @@ export async function getPost(lookup: { id?: string; slug?: string }) {
 export interface UpsertPostInput {
   id?: string;
   slug?: string;
-  title: string;
+  title?: string;
   excerpt?: string;
-  content_md: string;
+  content_md?: string;
   cover_image?: string | null;
   cover_alt?: string | null;
   cover_images?: { src: string; alt: string; caption?: string }[];
@@ -460,8 +704,94 @@ export interface UpsertPostInput {
   published_at?: string | null;
 }
 
+async function findExistingPost(id?: string, slug?: string, title?: string) {
+  if (id) {
+    const byId = await getPost({ id });
+    if (byId) return byId;
+  }
+  const candidateSlug = slug ? slugify(slug) : title ? slugify(title) : "";
+  if (candidateSlug) {
+    return getPost({ slug: candidateSlug });
+  }
+  return null;
+}
+
 export async function upsertPost(input: UpsertPostInput) {
   const client = getServiceClient();
+  const existing = await findExistingPost(input.id, input.slug, input.title);
+
+  if (existing) {
+    const patch: Record<string, unknown> = {};
+    if (input.slug !== undefined) {
+      const normalized = slugify(input.slug);
+      if (!normalized) throw new Error("Post slug cannot be empty.");
+      patch.slug = normalized;
+    }
+    if (input.title !== undefined) {
+      const trimmed = input.title.trim();
+      if (!trimmed) throw new Error("Post title cannot be empty.");
+      patch.title = trimmed;
+    }
+    if (input.excerpt !== undefined) patch.excerpt = input.excerpt.trim();
+    if (input.content_md !== undefined) patch.content_md = input.content_md;
+    if (input.tags !== undefined) patch.tags = input.tags;
+
+    if (input.cover_images !== undefined) {
+      const cleanGallery = input.cover_images
+        .filter((item) => Boolean(item.src?.trim()))
+        .map((item) => ({
+          src: item.src.trim(),
+          alt: item.alt?.trim() || "",
+          ...(item.caption?.trim() ? { caption: item.caption.trim() } : {}),
+        }));
+      patch.cover_images = cleanGallery;
+      if (input.cover_image === undefined) {
+        patch.cover_image = cleanGallery[0]?.src ?? null;
+      }
+      if (input.cover_alt === undefined) {
+        patch.cover_alt = cleanGallery[0]?.alt || cleanGallery[0]?.caption || null;
+      }
+    }
+    if (input.cover_image !== undefined) {
+      patch.cover_image = cleanNullableString(input.cover_image);
+    }
+    if (input.cover_alt !== undefined) {
+      patch.cover_alt = cleanNullableString(input.cover_alt);
+    }
+
+    if (input.published !== undefined) {
+      patch.published = input.published;
+      if (input.published_at === undefined) {
+        if (input.published && !existing.published_at) {
+          patch.published_at = new Date().toISOString();
+        } else if (!input.published) {
+          patch.published_at = null;
+        }
+      }
+    }
+    if (input.published_at !== undefined) {
+      patch.published_at = input.published_at;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return existing;
+    }
+
+    const { data, error } = await client
+      .from("posts")
+      .update(patch)
+      .eq("id", existing.id)
+      .select("*")
+      .single();
+
+    if (error) throw new Error(`Failed updating post: ${error.message}`);
+    return data;
+  }
+
+  if (!input.title?.trim() || input.content_md === undefined) {
+    throw new Error("Creating a new post requires title and content_md.");
+  }
+
   const normalizedSlug = slugify(input.slug?.trim() || input.title);
   if (!normalizedSlug) {
     throw new Error("Post slug cannot be empty.");
@@ -475,9 +805,12 @@ export async function upsertPost(input: UpsertPostInput) {
       ...(item.caption?.trim() ? { caption: item.caption.trim() } : {}),
     }));
 
-  const primaryCover = cleanGallery[0]?.src || input.cover_image?.trim() || null;
+  const primaryCover = cleanGallery[0]?.src || cleanNullableString(input.cover_image) || null;
   const primaryAlt =
-    cleanGallery[0]?.alt || cleanGallery[0]?.caption || input.cover_alt?.trim() || null;
+    cleanGallery[0]?.alt ||
+    cleanGallery[0]?.caption ||
+    cleanNullableString(input.cover_alt) ||
+    null;
 
   const isPublished = input.published ?? false;
   let publishedAt: string | null = input.published_at ?? null;
@@ -501,32 +834,52 @@ export async function upsertPost(input: UpsertPostInput) {
     published_at: publishedAt,
   };
 
-  const conflictTarget = input.id ? "id" : "slug";
-  const { data, error } = await client
-    .from("posts")
-    .upsert(payload, { onConflict: conflictTarget })
-    .select("*")
-    .single();
-
-  if (error) throw new Error(`Failed saving post: ${error.message}`);
+  const { data, error } = await client.from("posts").insert(payload).select("*").single();
+  if (error) throw new Error(`Failed creating post: ${error.message}`);
   return data;
 }
 
-export async function deletePost(lookup: { id?: string; slug?: string }) {
+export async function deletePost(lookup: {
+  id?: string;
+  slug?: string;
+  mode?: DeleteMode;
+  confirmSlug?: string;
+}) {
   const client = getServiceClient();
-  if (!lookup.id && !lookup.slug) {
-    throw new Error("Provide either 'id' or 'slug' to delete a post.");
+  const existing = await getPost(lookup);
+  if (!existing) {
+    throw new Error(
+      `No post matched ${lookup.id ? `id=${lookup.id}` : `slug=${lookup.slug}`}.`
+    );
   }
 
-  let query = client.from("posts").delete();
-  query = lookup.id ? query.eq("id", lookup.id) : query.eq("slug", lookup.slug!);
+  const mode = lookup.mode ?? "unpublish";
+  if (mode === "unpublish") {
+    const { data, error } = await client
+      .from("posts")
+      .update({ published: false })
+      .eq("id", existing.id)
+      .select("id, slug, title, published")
+      .single();
+    if (error) throw new Error(`Failed unpublishing post: ${error.message}`);
+    return { mode: "unpublish", unpublished: true, post: data };
+  }
 
-  const { data, error } = await query.select("id, slug, title");
+  if (!lookup.confirmSlug || slugify(lookup.confirmSlug) !== existing.slug) {
+    throw new Error(
+      `Permanent delete aborted: pass confirm_slug='${existing.slug}' to confirm deleting post '${existing.slug}'.`
+    );
+  }
+
+  const { data, error } = await client
+    .from("posts")
+    .delete()
+    .eq("id", existing.id)
+    .select("id, slug, title")
+    .single();
+
   if (error) throw new Error(`Failed deleting post: ${error.message}`);
-  if (!data || data.length === 0) {
-    throw new Error(`No post matched ${lookup.id ? `id=${lookup.id}` : `slug=${lookup.slug}`}.`);
-  }
-  return data[0];
+  return { mode: "permanent", deleted: true, post: data };
 }
 
 function sanitizeStorageFolder(folder?: string): string {
@@ -582,6 +935,39 @@ export async function listMedia(folder?: string) {
   });
 }
 
+export async function getMedia(objectPath?: string) {
+  if (!objectPath?.trim()) {
+    return {
+      constraints: MEDIA_CONSTRAINTS,
+    };
+  }
+
+  const normalized = normalizeObjectPath(objectPath);
+  const slashIdx = normalized.lastIndexOf("/");
+  const dir = slashIdx === -1 ? "" : normalized.slice(0, slashIdx);
+  const fileName = slashIdx === -1 ? normalized : normalized.slice(slashIdx + 1);
+
+  const client = getServiceClient();
+  const { data, error } = await client.storage.from(STORAGE_BUCKET).list(dir, {
+    limit: 100,
+    search: fileName,
+  });
+  if (error) throw new Error(`Failed checking media '${normalized}': ${error.message}`);
+
+  const match = (data ?? []).find((item) => item.name === fileName && item.id !== null);
+  const { data: urlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(normalized);
+
+  return {
+    exists: Boolean(match),
+    path: normalized,
+    publicUrl: match ? urlData.publicUrl : null,
+    createdAt: match?.created_at ?? null,
+    updatedAt: match?.updated_at ?? null,
+    metadata: match?.metadata ?? null,
+    constraints: MEDIA_CONSTRAINTS,
+  };
+}
+
 export async function uploadMedia(input: {
   buffer: Buffer;
   filename: string;
@@ -599,7 +985,7 @@ export async function uploadMedia(input: {
   const resolvedMime = (input.contentType?.trim() || inferMimeFromFilename(cleanFilename)).toLowerCase();
   if (!ALLOWED_MEDIA_TYPES.has(resolvedMime)) {
     throw new Error(
-      `Unsupported content type '${resolvedMime}'. Allowed: ${Array.from(ALLOWED_MEDIA_TYPES).join(", ")}`
+      `Unsupported content type '${resolvedMime}'. Allowed: ${MEDIA_CONSTRAINTS.allowedMimeTypes.join(", ")}`
     );
   }
 
@@ -624,10 +1010,13 @@ export async function uploadMedia(input: {
   };
 }
 
-export async function deleteMedia(objectPath: string) {
-  const cleaned = objectPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-  if (!cleaned || cleaned.includes("..")) {
-    throw new Error("Invalid media object path.");
+export async function deleteMedia(objectPath: string, confirmPath?: string) {
+  const cleaned = normalizeObjectPath(objectPath);
+  const cleanedConfirm = confirmPath ? normalizeObjectPath(confirmPath) : "";
+  if (!cleanedConfirm || cleanedConfirm !== cleaned) {
+    throw new Error(
+      `Permanent media delete aborted: pass confirm_path='${cleaned}' to confirm removing '${cleaned}' from '${STORAGE_BUCKET}'.`
+    );
   }
 
   const client = getServiceClient();
@@ -653,12 +1042,16 @@ export async function getCmsSnapshot() {
       posts: posts.length,
       publishedPosts: posts.filter((p) => p.published).length,
     },
+    categoryLabels: PROJECT_CATEGORY_LABELS,
+    mediaConstraints: MEDIA_CONSTRAINTS,
     settings,
     projects: projects.map((p) => ({
       id: p.id,
       slug: p.slug,
       name: p.name,
       category: p.category,
+      categoryLabel:
+        PROJECT_CATEGORY_LABELS[p.category as ProjectCategory] ?? String(p.category ?? ""),
       featured: p.featured,
       published: p.published,
       sort_order: p.sort_order,

@@ -1,8 +1,0 @@
-{
-  "name": "portfolio-cms-mcp",
-  "private": true,
-  "type": "module",
-  "bin": {
-    "portfolio-cms-mcp": "./dist/cli.js"
-  }
-}

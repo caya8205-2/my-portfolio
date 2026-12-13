@@ -75,14 +75,14 @@ Connect to `https://<your-domain>/mcp` without static headers. The server expose
 - `/api/oauth/authorize` (CMS admin email/password sign-in verified via Supabase Auth + `public.admin_users`)
 - `/api/oauth/token` (`authorization_code` with `S256` PKCE + `refresh_token`)
 
-## Available Tools (18)
+## Available Tools (20)
 
-- **Overview**: `cms_get_snapshot`
+- **Overview**: `cms_get_snapshot` (includes `categoryLabels` and `mediaConstraints`)
 - **Site Settings**: `cms_get_site_settings`, `cms_update_site_settings`
-- **Projects**: `cms_list_projects`, `cms_get_project`, `cms_upsert_project`, `cms_delete_project`
-- **Case Studies**: `cms_list_case_studies`, `cms_get_case_study`, `cms_upsert_case_study`, `cms_delete_case_study`
-- **Blog Posts**: `cms_list_posts`, `cms_get_post`, `cms_upsert_post`, `cms_delete_post`
-- **Storage Media**: `cms_list_media`, `cms_upload_media`, `cms_delete_media`
+- **Projects**: `cms_list_projects` (`rust` / alias `systems` = Systems & CLI, `web`, `ai`), `cms_get_project`, `cms_upsert_project` (partial PATCH on existing rows), `cms_reorder_projects`, `cms_delete_project` (defaults to `unpublish`; `permanent` requires `confirm_slug`)
+- **Case Studies**: `cms_list_case_studies`, `cms_get_case_study`, `cms_upsert_case_study` (partial PATCH on existing rows), `cms_delete_case_study` (defaults to `unpublish`; `permanent` requires `confirm_slug`)
+- **Blog Posts**: `cms_list_posts`, `cms_get_post`, `cms_upsert_post` (partial PATCH on existing rows), `cms_delete_post` (defaults to `unpublish`; `permanent` requires `confirm_slug`)
+- **Storage Media (`portfolio-media`)**: `cms_list_media`, `cms_get_media` (returns file metadata + 15 MB / allowed MIME type constraints), `cms_upload_media`, `cms_delete_media` (requires `confirm_path`)
 
 ## Resources (2)
 
