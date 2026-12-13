@@ -5,16 +5,23 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "mcp:build": "tsc -p mcp/tsconfig.json",
+    "mcp:typecheck": "tsc --noEmit -p mcp/tsconfig.json && tsc --noEmit -p api/tsconfig.json",
+    "mcp:stdio": "node mcp/dist/cli.js --stdio",
+    "mcp:http": "node mcp/dist/cli.js --http"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@supabase/supabase-js": "^2.120.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^18.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "@vitejs/plugin-react": "^4.0.0",
