@@ -309,7 +309,9 @@ export default function BlogPost({
           role="dialog"
           aria-modal="true"
           aria-label={activeLightboxImage.alt || activeLightboxImage.caption || post.title}
-          onClick={() => setLightboxIndex(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setLightboxIndex(null);
+          }}
         >
           <button
             type="button"

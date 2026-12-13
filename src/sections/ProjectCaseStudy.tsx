@@ -64,6 +64,11 @@ export default function ProjectCaseStudy({ slug, onBack }: { slug: string; onBac
     );
   }
 
+  const standardImages = (project.images ?? []).filter((img) => Boolean(img.src?.trim()));
+  const validShowcases = (project.showcases ?? []).filter((sc) =>
+    (sc.images ?? []).some((img) => Boolean(img.src?.trim()))
+  );
+
   return (
     <main id="main" className="case-study">
       <div className="container case-study-inner">
@@ -84,16 +89,14 @@ export default function ProjectCaseStudy({ slug, onBack }: { slug: string; onBac
           </dl>
         </header>
 
-        {project.showcases && project.showcases.length > 0 ? (
-          <ShowcaseGallery projectName={project.name} showcases={project.showcases} onPreview={openPreview} />
-        ) : project.images && project.images.length > 0 ? (
+        {standardImages.length > 0 && (
           <section className="case-images" aria-label={`${project.name} screenshots`}>
-            {project.images.map((image, index) => (
+            {standardImages.map((image, index) => (
               <figure key={`${image.src}-${index}`} className={index === 0 ? "case-image case-image-featured" : "case-image"}>
                 <button
                   type="button"
                   className="case-image-open"
-                  onClick={() => openPreview(project.images, index)}
+                  onClick={() => openPreview(standardImages, index)}
                   aria-label={`Open full preview: ${image.alt}`}
                 >
                   <div className="case-image-slot" data-slot={`case-${slug}-${index}`} data-kind="product" data-alt={image.alt}>
@@ -108,7 +111,11 @@ export default function ProjectCaseStudy({ slug, onBack }: { slug: string; onBac
               </figure>
             ))}
           </section>
-        ) : null}
+        )}
+
+        {validShowcases.length > 0 && (
+          <ShowcaseGallery projectName={project.name} showcases={validShowcases} onPreview={openPreview} />
+        )}
 
         <section className="case-notes" aria-label="Architecture notes">
           <article className="case-note">
@@ -156,7 +163,9 @@ export default function ProjectCaseStudy({ slug, onBack }: { slug: string; onBac
           role="dialog"
           aria-modal="true"
           aria-label={preview.images[preview.index].alt}
-          onClick={() => setPreview(null)}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPreview(null);
+          }}
         >
           <button
             type="button"
@@ -235,7 +244,7 @@ function ShowcaseCard({
   onPreview: (images: Screenshot[], index: number) => void;
 }) {
   const [active, setActive] = useState(0);
-  const safeImages = showcase.images ?? [];
+  const safeImages = (showcase.images ?? []).filter((img) => Boolean(img.src?.trim()));
   const hasMultipleImages = safeImages.length > 1;
   const image = safeImages[active] || safeImages[0];
   const move = (direction: number) => setActive((current) => (current + direction + safeImages.length) % safeImages.length);
